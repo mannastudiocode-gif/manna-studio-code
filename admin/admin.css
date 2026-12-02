@@ -436,3 +436,13 @@ main { min-width: 0; padding: 30px 36px 64px; }
 .head-aksi { display: flex; flex-wrap: wrap; gap: 8px; }
 .cap-pratinjau { display: grid; place-items: center; min-height: 180px; margin: 12px 0; border: 1px dashed var(--garis); border-radius: var(--sudut); background: var(--kabut); }
 .cap-pratinjau img { width: 170px; height: 170px; object-fit: contain; }
+
+/* Menu Proposal */
+.st-draf { background: var(--mati-bg); color: var(--mati); }
+.st-dikirim { background: #DCE8FF; color: #1D64D8; }
+.st-presentasi { background: #ECE3FF; color: #6D4AC9; }
+.st-negosiasi { background: var(--tunggu-bg); color: var(--tunggu); }
+.st-diterima { background: var(--ok-bg); color: var(--ok); }
+.st-ditolak { background: var(--bahaya-bg); color: var(--bahaya); }
+.tbl select.st-cepat { font: inherit; font-size: 12.5px; font-weight: 600; padding: 4px 8px; border-radius: 99px; border: 0; }
+.form .isi-nomor { margin-top: 6px; justify-self: start; }

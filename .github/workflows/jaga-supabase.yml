@@ -1,0 +1,29 @@
+# Menyapa database Supabase dua kali seminggu supaya project versi gratis
+# tidak dijeda otomatis karena dianggap tidak dipakai (jeda setelah ±7 hari).
+# Hanya membaca kunci publik yang memang sudah ada di js/config.js; tidak menulis data.
+name: Jaga Supabase tetap aktif
+
+on:
+  schedule:
+    - cron: '17 1 * * 1,4'   # Senin & Kamis 08.17 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sapa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sapa database
+        run: |
+          URL=$(grep -oP "SUPABASE_URL:\s*'\K[^']+" js/config.js)
+          KEY=$(grep -oP "SUPABASE_ANON_KEY:\s*'\K[^']+" js/config.js)
+          # Kueri ke tabel lewat REST: sampai ke database meski ditolak aturan akses (data tetap terkunci).
+          CODE=$(curl -s -o /tmp/hasil -w '%{http_code}' --max-time 60 \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+            "$URL/rest/v1/pelanggan?select=id&limit=1")
+          echo "HTTP $CODE"; head -c 300 /tmp/hasil; echo
+          # 000/5xx berarti server tidak menjawab (kemungkinan sudah dijeda): gagalkan job agar ada email peringatan dari GitHub.
+          case "$CODE" in 000|5*) exit 1 ;; esac

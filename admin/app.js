@@ -6,7 +6,12 @@
   const STATUS = { belum: 'Belum dibayar', lunas: 'Lunas', batal: 'Batal' };
   const STATUS_IC = { belum: '⏳', lunas: '✓', batal: '✕' };
 
-  let cache = { pelanggan: [], invoice: [], dokumen: [] };
+  const STATUS_PR = { draf: 'Draf', dikirim: 'Dikirim', presentasi: 'Presentasi', negosiasi: 'Negosiasi', diterima: 'Diterima / kontrak', ditolak: 'Ditolak' };
+  const AKTIF_PR = ['dikirim', 'presentasi', 'negosiasi'];
+  const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+  let cache = { pelanggan: [], invoice: [], dokumen: [], proposal: [] };
+  let proposalSiap = true; // false bila tabel proposal belum dibuat di Supabase
 
   // ---------------- Pembantu ----------------
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,6 +147,7 @@
         <div class="tile"><span>Belum dibayar (semua)</span><b>${rp(sum(belumSemua))}</b><small>${belumSemua.length} invoice menunggu</small></div>
         <div class="tile"><span>Pelanggan</span><b>${cache.pelanggan.length}</b><small>${cache.dokumen.length} dokumen tersimpan</small></div>
       </div>
+      ${panelProposalAktif()}
       <section class="panel">
         <div class="panel-head"><h2>Tagihan yang belum dibayar</h2><a href="#invoice" class="link">Lihat semua invoice</a></div>
         ${belumSemua.length ? `<table class="tbl"><thead><tr><th>Nomor</th><th>Pelanggan</th><th>Tanggal</th><th>Jatuh tempo</th><th class="r">Total</th></tr></thead><tbody>
@@ -522,8 +528,151 @@
       <a class="btn btn-ghost btn-sm" href="${url}" download="${esc(d.nama_file || d.judul)}">⬇ Unduh</a></div>${isi}`;
   }
 
+  // ---------------- Halaman: Proposal ----------------
+  const badgePr = st => `<span class="badge st-${st}">${esc(STATUS_PR[st] || st)}</span>`;
+  const dokOf = id => cache.dokumen.find(d => d.id === id);
+
+  // Nomor surat penawaran berikutnya untuk bulan & tahun tanggal surat: 001/MSC/PNW/XII/2026
+  function nomorProposalBerikut(tanggal) {
+    const t = tanggal || today(), th = t.slice(0, 4), bl = ROMAWI[+t.slice(5, 7) - 1];
+    const max = cache.proposal.reduce((m, p) => {
+      const x = /^(\d+)\/MSC\/PNW\/([IVX]+)\/(\d{4})$/.exec(p.nomor || '');
+      return x && x[2] === bl && x[3] === th ? Math.max(m, +x[1]) : m;
+    }, 0);
+    return String(max + 1).padStart(3, '0') + `/MSC/PNW/${bl}/${th}`;
+  }
+
+  function panelProposalAktif() {
+    if (!proposalSiap) return '';
+    const hariIni = today();
+    const aktif = cache.proposal.filter(p => AKTIF_PR.includes(p.status))
+      .sort((a, b) => String(a.tindak_lanjut || '9999').localeCompare(String(b.tindak_lanjut || '9999')));
+    return `<section class="panel">
+      <div class="panel-head"><h2>Proposal menunggu tanggapan</h2><a href="#proposal" class="link">Lihat semua proposal</a></div>
+      ${aktif.length ? `<table class="tbl"><thead><tr><th>Instansi</th><th>Aplikasi</th><th>Status</th><th>Tindak lanjut</th><th class="r">Nilai</th></tr></thead><tbody>
+        ${aktif.slice(0, 8).map(p => `<tr><td><b>${esc(p.instansi)}</b>${p.kabupaten ? `<br><small>${esc(p.kabupaten)}</small>` : ''}</td><td>${esc(p.aplikasi || '–')}</td><td>${badgePr(p.status)}</td>
+          <td>${tgl(p.tindak_lanjut)}${p.tindak_lanjut && p.tindak_lanjut < hariIni ? ' <span class="badge st-telat">⚠ Sudah lewat</span>' : ''}</td><td class="r">${rp(p.nilai)}</td></tr>`).join('')}
+        </tbody></table>` : '<p class="kosong">Tidak ada proposal yang sedang menunggu tanggapan.</p>'}
+    </section>`;
+  }
+
+  function vProposal() {
+    if (!proposalSiap) {
+      $('#view').innerHTML = `<div class="head"><h1>Proposal</h1></div><section class="panel"><p class="kosong">Tabel proposal belum dibuat di database.
+        Jalankan isi file <code>supabase/proposal.sql</code> sekali di Supabase (SQL Editor → New query → Run), lalu muat ulang halaman ini.</p></section>`;
+      return;
+    }
+    const kab = [...new Set(cache.proposal.map(p => p.kabupaten).filter(Boolean))].sort();
+    const pilih = st => cache.proposal.filter(p => st.includes(p.status));
+    const nilai = arr => arr.reduce((s, p) => s + (Number(p.nilai) || 0), 0);
+    const aktif = pilih(AKTIF_PR), terima = pilih(['diterima']), terkirim = cache.proposal.filter(p => p.status !== 'draf');
+    $('#view').innerHTML = `
+      <div class="head"><h1>Proposal</h1><button class="btn" id="tambah">+ Tambah proposal</button></div>
+      <div class="tiles">
+        <div class="tile"><span>Proposal terkirim</span><b>${terkirim.length}</b><small>senilai ${rp(nilai(terkirim))}</small></div>
+        <div class="tile"><span>Diterima / kontrak</span><b>${terima.length}</b><small>${rp(nilai(terima))}</small></div>
+        <div class="tile"><span>Menunggu tanggapan</span><b>${aktif.length}</b><small>${rp(nilai(aktif))}</small></div>
+        <div class="tile"><span>Instansi ditawari</span><b>${new Set(terkirim.map(p => (p.instansi || '') + '|' + (p.kabupaten || ''))).size}</b><small>di ${kab.length} kabupaten</small></div>
+      </div>
+      <div class="filter">
+        <input type="search" id="cari" aria-label="Cari proposal" placeholder="Cari nomor, instansi, aplikasi, catatan…">
+        <select id="fst" aria-label="Saring status"><option value="">Semua status</option>${Object.entries(STATUS_PR).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+        <select id="fkab" aria-label="Saring kabupaten"><option value="">Semua kabupaten</option>${kab.map(k => `<option>${esc(k)}</option>`).join('')}</select>
+      </div>
+      <section class="panel"><div id="tabel"></div></section>`;
+    const render = () => {
+      const q = $('#cari').value.toLowerCase(), st = $('#fst').value, kb = $('#fkab').value;
+      const rows = cache.proposal.filter(p => (!st || p.status === st) && (!kb || p.kabupaten === kb) &&
+        [p.nomor, p.instansi, p.kabupaten, p.aplikasi, p.perihal, p.catatan].join(' ').toLowerCase().includes(q))
+        .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || String(a.nomor || '').localeCompare(String(b.nomor || '')));
+      $('#tabel').innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Nomor / tanggal</th><th>Instansi / aplikasi</th><th class="r">Nilai</th><th>Status</th><th></th></tr></thead><tbody>
+        ${rows.map(p => `<tr>
+          <td><b>${esc(p.nomor || 'tanpa nomor')}</b><br><small>${tgl(p.tanggal)}</small></td>
+          <td><b>${esc(p.instansi)}</b>${p.kabupaten ? ` · <small>${esc(p.kabupaten)}</small>` : ''}<br><small>${esc(p.aplikasi || p.perihal || '')}${p.durasi_bulan ? ' · ' + p.durasi_bulan + ' bulan' : ''}</small></td>
+          <td class="r">${rp(p.nilai)}${p.nilai_tahunan ? `<br><small>+ ${rp(p.nilai_tahunan)} th-1</small>` : ''}</td>
+          <td><select class="st-cepat st-${p.status}" data-st="${p.id}" aria-label="Ubah status proposal">${Object.entries(STATUS_PR).map(([k, v]) => `<option value="${k}" ${k === p.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
+            ${p.tindak_lanjut && AKTIF_PR.includes(p.status) ? `<br><small>tindak lanjut ${tgl(p.tindak_lanjut)}</small>` : ''}</td>
+          <td class="act">${p.dokumen_id && dokOf(p.dokumen_id) ? `<button class="btn btn-sm" data-pdf="${p.dokumen_id}">Buka PDF</button>` : ''}<button class="btn btn-sm btn-ghost" data-ubah="${p.id}">Ubah</button><button class="btn btn-sm btn-x" data-hapus="${p.id}">Hapus</button></td></tr>`).join('')}
+        </tbody></table>` : '<p class="kosong">Belum ada proposal yang cocok. Klik Tambah proposal untuk mencatat penawaran baru beserta PDF-nya.</p>';
+      const on = (a, fn) => $('#tabel').querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = e => { e.preventDefault(); fn(b.dataset[a]); });
+      on('pdf', bukaDokumen);
+      on('ubah', id => formProposal(cache.proposal.find(p => p.id === id)));
+      on('hapus', async id => {
+        const p = cache.proposal.find(x => x.id === id);
+        if (!await tanya('Hapus proposal ' + (p.nomor || p.instansi) + '?', 'Catatan proposal ini akan hilang. File PDF-nya tetap tersimpan di menu Dokumen.', 'Hapus proposal')) return;
+        await aman(() => DB.remove('proposal', id), 'Proposal dihapus'); await muat(); tampil();
+      });
+      $('#tabel').querySelectorAll('[data-st]').forEach(sel => sel.onchange = async () => {
+        await aman(() => DB.save('proposal', { id: sel.dataset.st, status: sel.value }), 'Status proposal diubah').catch(() => {});
+        await muat(); tampil();
+      });
+    };
+    ['cari', 'fst', 'fkab'].forEach(id => $('#' + id).oninput = render);
+    $('#tambah').onclick = () => formProposal();
+    render();
+  }
+
+  function formProposal(p) {
+    const baru = !p;
+    p = p || { tanggal: today(), status: 'draf' };
+    const penawaran = cache.dokumen.filter(d => d.kategori === 'Penawaran');
+    const b = modal(baru ? 'Tambah proposal' : 'Ubah proposal', `
+      <form class="form" id="f">
+        <label>Nomor surat<input name="nomor" value="${esc(p.nomor || '')}" placeholder="001/MSC/PNW/XII/2026"><button type="button" class="btn btn-ghost btn-sm isi-nomor" id="isi-nomor">Isi nomor berikutnya</button></label>
+        <label>Tanggal surat<input type="date" name="tanggal" value="${esc(p.tanggal || '')}"></label>
+        <label>Instansi *<input name="instansi" required value="${esc(p.instansi || '')}" placeholder="mis. BPBD"></label>
+        <label>Kabupaten / kota<input name="kabupaten" list="daftar-kab" value="${esc(p.kabupaten || '')}" placeholder="mis. Kabupaten Bengkulu Utara">
+          <datalist id="daftar-kab">${[...new Set(cache.proposal.map(x => x.kabupaten).filter(Boolean))].map(k => `<option value="${esc(k)}">`).join('')}</datalist></label>
+        <label>Nama aplikasi<input name="aplikasi" value="${esc(p.aplikasi || '')}"></label>
+        <label>Status<select name="status">${Object.entries(STATUS_PR).map(([k, v]) => `<option value="${k}" ${k === p.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="full">Perihal<input name="perihal" value="${esc(p.perihal || '')}"></label>
+        <label>Biaya pembangunan (Rp)<input type="number" min="0" step="1000" name="nilai" value="${esc(p.nilai || 0)}"></label>
+        <label>Biaya tahunan th-1 (Rp)<input type="number" min="0" step="1000" name="nilai_tahunan" value="${esc(p.nilai_tahunan || 0)}"></label>
+        <label>Waktu pengerjaan (bulan)<input type="number" min="0" name="durasi_bulan" value="${esc(p.durasi_bulan || '')}"></label>
+        <label>Tindak lanjut berikutnya<input type="date" name="tindak_lanjut" value="${esc(p.tindak_lanjut || '')}"></label>
+        <label class="full">Terkait pelanggan<select name="pelanggan_id">${opsiPelanggan(p.pelanggan_id)}</select></label>
+        <label class="full">PDF proposal<select name="dokumen_id"><option value="">— belum ada / unggah baru di bawah —</option>
+          ${penawaran.map(d => `<option value="${d.id}" ${d.id === p.dokumen_id ? 'selected' : ''}>${esc(d.judul)} (${tgl(d.tanggal)})</option>`).join('')}</select></label>
+        <label class="full drop">…atau unggah PDF baru (ikut tersimpan di menu Dokumen, kategori Penawaran)<input type="file" name="file" accept="application/pdf"></label>
+        <label class="full">Catatan<textarea name="catatan" rows="2" placeholder="mis. dipresentasikan ke Kabid, diminta revisi harga">${esc(p.catatan || '')}</textarea></label>
+        <div class="form-act full"><button type="button" class="btn btn-ghost" data-batal>Batal</button><button class="btn" id="simpan">Simpan proposal</button></div>
+      </form>`, { wide: true });
+    b.querySelector('[data-batal]').onclick = tutup;
+    b.querySelector('#isi-nomor').onclick = () => { b.querySelector('[name=nomor]').value = nomorProposalBerikut(b.querySelector('[name=tanggal]').value); };
+    b.querySelector('#f').onsubmit = async e => {
+      e.preventDefault();
+      const fd = new FormData(e.target), g = k => (fd.get(k) ?? '').toString().trim();
+      const row = {
+        nomor: g('nomor') || null, tanggal: g('tanggal') || null, instansi: g('instansi'), kabupaten: g('kabupaten') || null,
+        aplikasi: g('aplikasi') || null, perihal: g('perihal') || null, nilai: Number(g('nilai')) || 0, nilai_tahunan: Number(g('nilai_tahunan')) || 0,
+        durasi_bulan: Number(g('durasi_bulan')) || null, status: g('status'), tindak_lanjut: g('tindak_lanjut') || null,
+        pelanggan_id: g('pelanggan_id') || null, dokumen_id: g('dokumen_id') || null, catatan: g('catatan') || null
+      };
+      if (row.nomor && cache.proposal.some(x => x.nomor === row.nomor && x.id !== p.id)) return toast('Nomor ' + row.nomor + ' sudah dipakai proposal lain.', true);
+      if (!baru) row.id = p.id;
+      const btn = b.querySelector('#simpan'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+      try {
+        await aman(async () => {
+          const file = fd.get('file');
+          if (file && file.size) {
+            if (file.size > 50 * 1024 * 1024) throw new Error('Ukuran file melebihi 50 MB.');
+            const path = await DB.upload(file);
+            const dok = await DB.save('dokumen', {
+              judul: 'Proposal ' + (row.aplikasi ? row.aplikasi + ' - ' : '') + row.instansi + (row.kabupaten ? ' ' + row.kabupaten.replace(/^Kabupaten\s+/i, '') : ''),
+              kategori: 'Penawaran', tanggal: row.tanggal, pelanggan_id: row.pelanggan_id, keterangan: row.nomor ? 'No. ' + row.nomor : null,
+              path, nama_file: file.name, tipe: file.type, ukuran: file.size
+            });
+            row.dokumen_id = dok.id;
+          }
+          await DB.save('proposal', row);
+        }, 'Proposal tersimpan');
+        tutup(); await muat(); tampil();
+      } catch { btn.disabled = false; btn.textContent = 'Simpan proposal'; }
+    };
+  }
+
   // ---------------- Navigasi ----------------
-  const VIEWS = { ringkasan: vRingkasan, pelanggan: vPelanggan, invoice: vInvoice, dokumen: vDokumen };
+  const VIEWS = { ringkasan: vRingkasan, pelanggan: vPelanggan, invoice: vInvoice, proposal: vProposal, dokumen: vDokumen };
   function tampil() {
     const h = location.hash.slice(1);
     const v = VIEWS[h] ? h : 'ringkasan';
@@ -534,7 +683,10 @@
 
   async function muat() {
     const [pelanggan, invoice, dokumen] = await aman(() => Promise.all(['pelanggan', 'invoice', 'dokumen'].map(t => DB.list(t))));
-    cache = { pelanggan, invoice, dokumen };
+    // Tabel proposal ditambahkan belakangan: kalau belum dibuat, bagian dashboard lain tetap jalan.
+    let proposal = [];
+    try { proposal = await DB.list('proposal'); proposalSiap = true; } catch (e) { console.warn('Tabel proposal belum ada:', e.message); proposalSiap = false; }
+    cache = { pelanggan, invoice, dokumen, proposal };
   }
 
   async function mulai() {
