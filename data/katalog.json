@@ -45,14 +45,25 @@
   },
   {
     "jenis": "Sewa",
-    "nama": "Cloud Server VPS 4 vCPU, 8 GB RAM",
+    "nama": "Cloud Server 4 vCPU, 4 GB RAM",
     "fitur": [
       "80 GB SSD NVMe, 1 IPv4",
       "Pusat data di Indonesia",
       "Cadangan harian dan snapshot",
       "SLA 99,9%"
     ],
-    "url": "https://katalog.inaproc.id/manna-studio-code/sewa-cloud-server-vps-4-vcpu-8-gb-ram-80-gb-nvme-pusat-data-indonesia"
+    "url": "https://katalog.inaproc.id/manna-studio-code/sewa-cloud-server-4-vcpu-4-gb-ram-100-gb-nvme-pusat-data-indonesia"
+  },
+  {
+    "jenis": "Sewa",
+    "nama": "Cloud Server 2 vCPU, 4 GB RAM",
+    "fitur": [
+      "80 GB NVMe, bandwidth unlimited",
+      "Pusat data di Indonesia",
+      "Cadangan harian + snapshot",
+      "SLA 99,9%"
+    ],
+    "url": "https://katalog.inaproc.id/manna-studio-code/sewa-cloud-server-2-vcpu-4-gb-ram-80-gb-nvme-pusat-data-indonesia"
   },
   {
     "jenis": "Lisensi",
