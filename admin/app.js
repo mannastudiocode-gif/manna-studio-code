@@ -556,6 +556,16 @@
     </section>`;
   }
 
+  // Urut nomor surat: tahun (akhir nomor) lalu nomor urut 001, 002, …; yang belum bernomor di bawah.
+  function urutNomor(a, b) {
+    const k = p => {
+      const n = String(p.nomor || '').match(/^\s*(\d+)/), y = String(p.nomor || '').match(/(\d{4})\s*$/);
+      return n ? [0, y ? +y[1] : +String(p.tanggal || '').slice(0, 4) || 0, +n[1]] : [1, 0, 0];
+    };
+    const x = k(a), y = k(b);
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || String(a.tanggal || '').localeCompare(String(b.tanggal || ''));
+  }
+
   function vProposal() {
     if (!proposalSiap) {
       $('#view').innerHTML = `<div class="head"><h1>Proposal</h1></div><section class="panel"><p class="kosong">Tabel proposal belum dibuat di database.
@@ -584,7 +594,7 @@
       const q = $('#cari').value.toLowerCase(), st = $('#fst').value, kb = $('#fkab').value;
       const rows = cache.proposal.filter(p => (!st || p.status === st) && (!kb || p.kabupaten === kb) &&
         [p.nomor, p.instansi, p.kabupaten, p.aplikasi, p.perihal, p.catatan].join(' ').toLowerCase().includes(q))
-        .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || String(a.nomor || '').localeCompare(String(b.nomor || '')));
+        .sort(urutNomor);
       $('#tabel').innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Nomor / tanggal</th><th>Instansi / aplikasi</th><th class="r">Nilai</th><th>Status</th><th></th></tr></thead><tbody>
         ${rows.map(p => `<tr>
           <td><b>${esc(p.nomor || 'tanpa nomor')}</b><br><small>${tgl(p.tanggal)}</small></td>
