@@ -1,6 +1,17 @@
 [
   {
     "jenis": "Aplikasi",
+    "nama": "Sistem Informasi Jasa Konstruksi Daerah",
+    "fitur": [
+      "Data badan usaha dan tenaga kerja",
+      "Monitoring paket dan kurva S",
+      "Laporan lapangan foto bertanggal",
+      "Garansi 12 bulan, kode diserahkan"
+    ],
+    "url": "https://katalog.inaproc.id/manna-studio-code/aplikasi-sistem-informasi-jasa-konstruksi-daerah-data-badan-usaha-dan-tenaga-kerja-monitoring-paket-pekerjaan-kode-sumber-diserahkan"
+  },
+  {
+    "jenis": "Aplikasi",
     "nama": "Aplikasi Pengendalian Pembangunan Daerah",
     "fitur": [
       "Impor DPA langsung dari SIPD",

@@ -442,14 +442,14 @@
       <div class="head"><h1>Dokumen perusahaan</h1><button class="btn" id="tambah">+ Unggah dokumen</button></div>
       <div class="filter">
         <input type="search" id="cari" aria-label="Cari dokumen" placeholder="Cari judul, nama file, keterangan…">
-        <select id="fkat" aria-label="Saring kategori"><option value="">Semua kategori</option>${KATEGORI.map(k => `<option>${k}</option>`).join('')}</select>
+        <select id="fkat" aria-label="Saring kategori"><option value="~penawaran">Tanpa penawaran (buka lewat menu Proposal)</option><option value="">Semua kategori</option>${KATEGORI.map(k => `<option>${k}</option>`).join('')}</select>
         <select id="fpel" aria-label="Saring pelanggan"><option value="">Semua pelanggan</option>${cache.pelanggan.map(p => `<option value="${p.id}">${esc(p.nama)}</option>`).join('')}</select>
       </div>
       <section class="panel"><div id="tabel"></div></section>`;
     const ikon = t => `<span class="jenis">${/pdf/.test(t) ? 'PDF' : /image/.test(t) ? 'Gambar' : /video/.test(t) ? 'Video' : /sheet|excel|csv/.test(t) ? 'Excel' : /word|document/.test(t) ? 'Word' : 'File'}</span>`;
     const render = () => {
       const q = $('#cari').value.toLowerCase(), k = $('#fkat').value, pl = $('#fpel').value;
-      const rows = cache.dokumen.filter(d => (!k || d.kategori === k) && (!pl || d.pelanggan_id === pl) &&
+      const rows = cache.dokumen.filter(d => (!k || (k === '~penawaran' ? d.kategori !== 'Penawaran' : d.kategori === k)) && (!pl || d.pelanggan_id === pl) &&
         [d.judul, d.nama_file, d.keterangan].join(' ').toLowerCase().includes(q));
       $('#tabel').innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Dokumen</th><th>Kategori</th><th>Tanggal</th><th>Pelanggan</th><th></th></tr></thead><tbody>
         ${rows.map(d => `<tr>
